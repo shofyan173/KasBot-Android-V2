@@ -27,7 +27,7 @@ jobs:
 
       - name: Extract Android Project
         run: |
-          unzip -q KasBotAndroid-V2-.zip
+          unzip -q KasBotAndroid-V2.zip
           ls -la KasBotAndroid
 
       - name: Setup Gradle

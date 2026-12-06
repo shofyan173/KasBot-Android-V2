@@ -36,10 +36,12 @@ jobs:
           gradle-version: '8.9'
 
       - name: Build APK
-        run: gradle --no-daemon -p KasBotAndroid assembleDebug
+        run: |
+          gradle --no-daemon -p KasBotAndroid assembleDebug
+          ls -la KasBotAndroid/app/build/outputs/apk/debug/
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: KasBot-APK
-          path: KasBotAndroid/app/build/outputs/apk/debug/KasBotV2.apk
+          path: KasBotAndroid/app/build/outputs/apk/debug/*.apk

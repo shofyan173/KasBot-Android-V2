@@ -25,14 +25,24 @@ jobs:
         run: |
           set -euo pipefail
           if [ -f "./gradlew" ]; then
-            echo "dir=." >> "$GITHUB_OUTPUT"
+            PROJECT_DIR="."
+            USE_WRAPPER="true"
           elif [ -f "./KasBotAndroid/gradlew" ]; then
-            echo "dir=KasBotAndroid" >> "$GITHUB_OUTPUT"
+            PROJECT_DIR="KasBotAndroid"
+            USE_WRAPPER="true"
+          elif [ -f "./settings.gradle" ] || [ -f "./settings.gradle.kts" ] || [ -f "./build.gradle" ] || [ -f "./build.gradle.kts" ]; then
+            PROJECT_DIR="."
+            USE_WRAPPER="false"
+          elif [ -f "./KasBotAndroid/settings.gradle" ] || [ -f "./KasBotAndroid/settings.gradle.kts" ] || [ -f "./KasBotAndroid/build.gradle" ] || [ -f "./KasBotAndroid/build.gradle.kts" ]; then
+            PROJECT_DIR="KasBotAndroid"
+            USE_WRAPPER="false"
           else
-            echo "::error::Gradle wrapper not found. Run the Extract Android source ZIP workflow first."
-            find . -maxdepth 3 \( -name settings.gradle -o -name settings.gradle.kts -o -name gradlew \) -print
+            echo "::error::Gradle project not found. Run Extract Android source ZIP first."
+            find . -maxdepth 4 \( -name settings.gradle -o -name settings.gradle.kts -o -name build.gradle -o -name build.gradle.kts -o -name gradlew \) -print
             exit 1
           fi
+          echo "dir=$PROJECT_DIR" >> "$GITHUB_OUTPUT"
+          echo "wrapper=$USE_WRAPPER" >> "$GITHUB_OUTPUT"
 
       - name: Setup Java
         uses: actions/setup-java@v4
@@ -55,14 +65,18 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          chmod +x ./gradlew
-          ./gradlew --no-daemon assembleDebug
-          find app/build/outputs/apk -type f -name "*.apk" -print
+          if [ "${{ steps.project.outputs.wrapper }}" = "true" ]; then
+            chmod +x ./gradlew
+            ./gradlew --no-daemon assembleDebug
+          else
+            gradle --no-daemon assembleDebug
+          fi
+          find . -type f -path "*/build/outputs/apk/*" -name "*.apk" -print
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: KasBot-APK
-          path: ${{ steps.project.outputs.dir }}/app/build/outputs/apk/**/*.apk
+          path: ${{ steps.project.outputs.dir }}/**/build/outputs/apk/**/*.apk
           if-no-files-found: error
           retention-days: 14

@@ -5,6 +5,9 @@ on:
   push:
     branches:
       - main
+  pull_request:
+    branches:
+      - main
     paths-ignore:
       - "KasBotAndroid-V2.zip"
       - ".github/workflows/extract-source.yml"

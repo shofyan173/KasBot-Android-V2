@@ -1066,6 +1066,24 @@ body>main{max-width:1280px!important;width:100%!important;min-height:0!important
                     <input id="profileNameInput" type="text" maxlength="32" autocomplete="name" placeholder="Masukkan nama Anda" oninput="saveProfileName()" class="w-full border border-emerald-200 bg-white rounded-lg px-3 py-2.5 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-400">
                     <p class="text-[11px] text-emerald-800">Nama disimpan di perangkat ini dan ditampilkan di pojok kanan atas.</p>
                 </section>
+                <section class="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2">
+                    <div class="text-xs font-bold text-slate-900">Multi-AI — Pilih AI Aktif</div>
+                    <select id="aiProviderSelect" onchange="saveAIProvider()" class="w-full border border-slate-200 bg-white rounded-lg px-3 py-2.5 text-sm">
+                        <option value="gemini">Gemini</option><option value="openai">OpenAI (ChatGPT)</option>
+                    </select>
+                    <div id="openaiSettings" class="space-y-2">
+                        <label for="openaiApiKeyInput" class="text-xs font-bold text-slate-800">OpenAI API Key</label>
+                        <input id="openaiApiKeyInput" type="password" autocomplete="off" placeholder="Tempel OpenAI API Key" class="w-full border border-slate-200 bg-white rounded-lg px-3 py-2.5 text-sm">
+                        <div class="flex items-center gap-2"><input id="showOpenAIKey" type="checkbox" onchange="toggleOpenAIKeyVisibility()" class="rounded"><label for="showOpenAIKey" class="text-xs text-slate-600">Tampilkan API key</label></div>
+                        <label for="openaiModelSelect" class="text-xs font-bold text-slate-800">Model OpenAI</label>
+                        <select id="openaiModelSelect" onchange="saveOpenAIModel()" class="w-full border border-slate-200 bg-white rounded-lg px-3 py-2.5 text-sm">
+                            <option value="gpt-4.1-mini">GPT-4.1 mini — cepat dan hemat</option><option value="gpt-4.1">GPT-4.1 — kemampuan lebih tinggi</option><option value="gpt-4o-mini">GPT-4o mini — multimodal</option>
+                        </select>
+                        <div id="openaiKeyStatus" class="text-xs text-slate-600">API key belum diatur.</div>
+                        <div class="flex flex-wrap gap-2"><button type="button" onclick="saveOpenAISettings()" class="px-3 py-2 text-xs font-semibold bg-slate-800 text-white rounded-lg">Simpan OpenAI Key</button><button type="button" onclick="testOpenAIConnection()" class="px-3 py-2 text-xs border border-slate-300 rounded-lg">Tes OpenAI</button><button type="button" onclick="clearOpenAIKey()" class="px-3 py-2 text-xs border border-rose-200 text-rose-600 rounded-lg">Hapus Key</button></div>
+                        <p class="text-[11px] text-slate-600">Buat API key di <a href="https://platform.openai.com/api-keys" target="_blank" rel="noopener" class="underline">OpenAI Platform</a>. Key disimpan lokal seperti pengaturan Gemini.</p>
+                    </div>
+                </section>
                 <section class="bg-indigo-50 border border-indigo-100 rounded-xl p-3 space-y-2">
                     <label for="geminiApiKeyInput" class="text-xs font-bold text-indigo-950">Gemini API Key</label>
                     <input id="geminiApiKeyInput" type="password" autocomplete="off" placeholder="Tempel API key Gemini di sini" class="w-full border border-indigo-200 bg-white rounded-lg px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-400">
@@ -1454,8 +1472,15 @@ body>main{max-width:1280px!important;width:100%!important;min-height:0!important
         // Gemini API key dimasukkan pengguna melalui Pengaturan dan disimpan lokal di perangkat.
         const GEMINI_KEY_STORAGE = 'kasbot_gemini_api_key_v1';
         const GEMINI_MODEL_STORAGE = 'kasbot_gemini_model_v1';
+        const OPENAI_KEY_STORAGE = 'kasbot_openai_api_key_v1';
+        const OPENAI_MODEL_STORAGE = 'kasbot_openai_model_v1';
+        const AI_PROVIDER_STORAGE = 'kasbot_ai_provider_v1';
         const DEFAULT_GEMINI_MODEL = 'gemini-3.8-flash';
         const GEMINI_ALLOWED_MODELS = ['gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gemini-3.1-pro'];
+        const OPENAI_ALLOWED_MODELS = ['gpt-4.1-mini', 'gpt-4.1', 'gpt-4o-mini'];
+        function getAIProvider() { try { return localStorage.getItem(AI_PROVIDER_STORAGE) === 'openai' ? 'openai' : 'gemini'; } catch (_) { return 'gemini'; } }
+        function getOpenAIModel() { try { const m=localStorage.getItem(OPENAI_MODEL_STORAGE); return OPENAI_ALLOWED_MODELS.includes(m) ? m : OPENAI_ALLOWED_MODELS[0]; } catch (_) { return OPENAI_ALLOWED_MODELS[0]; } }
+        function getOpenAIKey() { try { return (localStorage.getItem(OPENAI_KEY_STORAGE)||'').trim(); } catch (_) { return ''; } }
 
         function getGeminiModel() {
             try {
@@ -1474,6 +1499,25 @@ body>main{max-width:1280px!important;width:100%!important;min-height:0!important
         }
 
         async function callGeminiAPI(parts, systemInstructionText = '') {
+            if (getAIProvider() === 'openai') {
+                const apiKey = getOpenAIKey();
+                if (!apiKey) throw new Error('API key OpenAI belum diatur. Buka Pengaturan lalu masukkan OpenAI API Key.');
+                const content = [];
+                if (systemInstructionText) content.push({type:'input_text', text:systemInstructionText});
+                for (const part of (parts || [])) {
+                    if (part.text) content.push({type:'input_text', text:part.text});
+                    else if (part.inline_data?.data) content.push({type:'input_image', image_url:`data:${part.inline_data.mime_type || 'image/jpeg'};base64,${part.inline_data.data}`});
+                }
+                const response = await fetch('https://api.openai.com/v1/responses', {
+                    method:'POST', headers:{'Content-Type':'application/json','Authorization':`Bearer ${apiKey}`},
+                    body:JSON.stringify({model:getOpenAIModel(),input:[{role:'user',content}],max_output_tokens:4096})
+                });
+                const data = await response.json().catch(()=>({}));
+                if (!response.ok) throw new Error(data?.error?.message || `HTTP ${response.status}`);
+                const output = data.output?.flatMap(item=>item.content||[]).filter(item=>item.type==='output_text').map(item=>item.text).join('\n').trim() || data.output_text || '';
+                if (!output) throw new Error('Respons kosong dari OpenAI API.');
+                return output;
+            }
             const apiKey = getGeminiApiKey();
             if (!apiKey) {
                 throw new Error('API key Gemini belum diatur. Buka Pengaturan lalu masukkan Gemini API Key.');
@@ -2595,6 +2639,10 @@ body>main{max-width:1280px!important;width:100%!important;min-height:0!important
             loadProfileName();
             const keyInput = document.getElementById('geminiApiKeyInput');
             if (keyInput) keyInput.value = getGeminiApiKey();
+            const providerSelect=document.getElementById('aiProviderSelect'); if(providerSelect) providerSelect.value=getAIProvider();
+            const openaiInput=document.getElementById('openaiApiKeyInput'); if(openaiInput) openaiInput.value=getOpenAIKey();
+            const openaiModel=document.getElementById('openaiModelSelect'); if(openaiModel) openaiModel.value=getOpenAIModel();
+            refreshAIProviderSettings(); updateOpenAIKeyStatus();
             const modelSelect = document.getElementById('geminiModelSelect');
             if (modelSelect) modelSelect.value = getGeminiModel();
             updateGeminiKeyStatus();
@@ -2610,6 +2658,38 @@ body>main{max-width:1280px!important;width:100%!important;min-height:0!important
                 modal.classList.add('flex','kb-settings-page');
             }
             document.querySelectorAll('#kbBottomNav .kb-nav-item').forEach(btn => btn.classList.toggle('is-active', btn.dataset.kbNav === 'settings'));
+        }
+
+        function refreshAIProviderSettings() {
+            const provider=getAIProvider(), box=document.getElementById('openaiSettings');
+            if(box) box.classList.toggle('hidden', provider!=='openai');
+            const status=document.getElementById('openaiKeyStatus');
+            if(status && !status.textContent) status.textContent=getOpenAIKey()?'API key tersimpan di perangkat ini.':'API key belum diatur.';
+        }
+        function saveAIProvider() {
+            const value=document.getElementById('aiProviderSelect')?.value==='openai'?'openai':'gemini';
+            localStorage.setItem(AI_PROVIDER_STORAGE,value); refreshAIProviderSettings();
+            showToast('AI aktif: '+(value==='openai'?'OpenAI':'Gemini'));
+        }
+        function updateOpenAIKeyStatus(message) { const el=document.getElementById('openaiKeyStatus'); if(el) el.textContent=message || (getOpenAIKey()?'API key tersimpan di perangkat ini.':'API key belum diatur.'); }
+        function saveOpenAISettings() {
+            const key=(document.getElementById('openaiApiKeyInput')?.value||'').trim();
+            if(!key){showToast('Masukkan OpenAI API Key terlebih dahulu.');return;}
+            localStorage.setItem(OPENAI_KEY_STORAGE,key); updateOpenAIKeyStatus('API key berhasil disimpan di perangkat ini.'); showToast('OpenAI API Key tersimpan.');
+        }
+        function toggleOpenAIKeyVisibility(){const i=document.getElementById('openaiApiKeyInput');const c=document.getElementById('showOpenAIKey');if(i)i.type=c?.checked?'text':'password';}
+        function clearOpenAIKey(){localStorage.removeItem(OPENAI_KEY_STORAGE);const i=document.getElementById('openaiApiKeyInput');if(i)i.value='';updateOpenAIKeyStatus('API key telah dihapus.');}
+        function saveOpenAIModel(){const m=document.getElementById('openaiModelSelect')?.value||OPENAI_ALLOWED_MODELS[0];if(!OPENAI_ALLOWED_MODELS.includes(m))return;localStorage.setItem(OPENAI_MODEL_STORAGE,m);}
+        async function testOpenAIConnection(){
+            const input=document.getElementById('openaiApiKeyInput'); if(input?.value.trim() && input.value.trim()!==getOpenAIKey()) saveOpenAISettings();
+            updateOpenAIKeyStatus('Sedang menguji koneksi OpenAI...');
+            const previousProvider=getAIProvider();
+            try {
+                localStorage.setItem(AI_PROVIDER_STORAGE,'openai');
+                const result=await callGeminiAPI([{text:'Balas hanya: Koneksi OpenAI KasBot berhasil.'}]);
+                updateOpenAIKeyStatus('✓ Terhubung ke OpenAI. '+result); showToast('OpenAI berhasil terhubung.');
+            } catch(e){updateOpenAIKeyStatus('Gagal terhubung: '+(e.message||'Periksa API key dan internet.'));}
+            finally { localStorage.setItem(AI_PROVIDER_STORAGE,previousProvider); }
         }
 
         function saveGeminiModel() {

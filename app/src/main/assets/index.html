@@ -2683,8 +2683,13 @@ body>main{max-width:1280px!important;width:100%!important;min-height:0!important
         async function testOpenAIConnection(){
             const input=document.getElementById('openaiApiKeyInput'); if(input?.value.trim() && input.value.trim()!==getOpenAIKey()) saveOpenAISettings();
             updateOpenAIKeyStatus('Sedang menguji koneksi OpenAI...');
-            try { const result=await callGeminiAPI([{text:'Balas hanya: Koneksi OpenAI KasBot berhasil.'}]); updateOpenAIKeyStatus('✓ Terhubung ke OpenAI. '+result); showToast('OpenAI berhasil terhubung.'); }
-            catch(e){updateOpenAIKeyStatus('Gagal terhubung: '+(e.message||'Periksa API key dan internet.'));}
+            const previousProvider=getAIProvider();
+            try {
+                localStorage.setItem(AI_PROVIDER_STORAGE,'openai');
+                const result=await callGeminiAPI([{text:'Balas hanya: Koneksi OpenAI KasBot berhasil.'}]);
+                updateOpenAIKeyStatus('✓ Terhubung ke OpenAI. '+result); showToast('OpenAI berhasil terhubung.');
+            } catch(e){updateOpenAIKeyStatus('Gagal terhubung: '+(e.message||'Periksa API key dan internet.'));}
+            finally { localStorage.setItem(AI_PROVIDER_STORAGE,previousProvider); }
         }
 
         function saveGeminiModel() {
